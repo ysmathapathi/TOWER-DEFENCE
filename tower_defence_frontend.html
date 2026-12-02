@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tower Defense — BMSCE Mini Project</title>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; text-align: center; margin: 0; padding: 20px; }
+  h1 { color: #38bdf8; margin-bottom: 6px; }
+  .hud { display: flex; justify-content: center; gap: 24px; font-size: 18px; margin: 14px 0; font-weight: bold; }
+  .hud span { background: #1e293b; padding: 8px 16px; border-radius: 8px; border: 1px solid #334155; }
+  canvas { background: #1e293b; border: 2px solid #38bdf8; border-radius: 10px; cursor: pointer; display: block; margin: 16px auto; }
+  .controls { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  button { padding: 10px 18px; font-size: 15px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; background: #334155; color: #fff; }
+  button.active { outline: 3px solid #38bdf8; background: #0284c7; }
+  button.wave { background: #16a34a; }
+  #log { margin-top: 14px; color: #fbbf24; font-weight: 500; min-height: 24px; }
+</style>
+</head>
+<body>
+  <h1>TOWER DEFENSE FRONTEND</h1>
+  <div class="hud">
+    <span>Wave: <b id="wave">1</b></span>
+    <span>Gold: <b id="gold">150</b></span>
+    <span>Lives: <b id="lives">10</b></span>
+    <span>Score: <b id="score">0</b></span>
+  </div>
+  <div class="controls">
+    <button id="btn1" class="active" onclick="selectTower(1)">1. Archer (Cost: 50 | Dmg: 20)</button>
+    <button id="btn2" onclick="selectTower(2)">2. Cannon (Cost: 80 | Dmg: 35)</button>
+    <button id="btn3" onclick="selectTower(3)">3. Ice (Cost: 60 | Dmg: 15)</button>
+    <button class="wave" onclick="startWave()">Start Enemy Wave</button>
+  </div>
+  <canvas id="board" width="880" height="170"></canvas>
+  <div id="log">Select a tower and click any tile (1–10) to build!</div>
+
+<script>
+const PATH_LEN = 10, TILE_W = 72;
+let wave = 1, gold = 150, lives = 10, score = 0, selected = 1, running = false;
+let towers = Array(PATH_LEN).fill(0), enemies = [];
+const COSTS = { 1: 50, 2: 80, 3: 60 }, DMG = { 1: 20, 2: 35, 3: 15 };
+const COLORS = { 1: '#22c55e', 2: '#f97316', 3: '#38bdf8' }, LABELS = { 1: 'A', 2: 'C', 3: 'I' };
+const canvas = document.getElementById('board'), ctx = canvas.getContext('2d');
+
+function selectTower(t) {
+  selected = t;
+  [1, 2, 3].forEach(i => document.getElementById('btn' + i).classList.toggle('active', i === t));
+}
+function updateHUD(msg) {
+  document.getElementById('wave').textContent = wave;
+  document.getElementById('gold').textContent = gold;
+  document.getElementById('lives').textContent = lives;
+  document.getElementById('score').textContent = score;
+  if (msg) document.getElementById('log').textContent = msg;
+}
+canvas.addEventListener('click', (e) => {
+  if (running) return updateHUD('Cannot build during an active wave!');
+  const rect = canvas.getBoundingClientRect();
+  const idx = Math.floor((e.clientX - rect.left - 30) / TILE_W);
+  if (idx < 0 || idx >= PATH_LEN) return;
+  if (towers[idx] !== 0) return updateHUD(`Tile ${idx + 1} already has a tower!`);
+  if (gold < COSTS[selected]) return updateHUD(`Insufficient gold! Need ${COSTS[selected]} gold.`);
+  towers[idx] = selected;
+  gold -= COSTS[selected];
+  updateHUD(`Built Tower at Tile ${idx + 1}!`);
+  draw();
+});
+function startWave() {
+  if (running || lives <= 0) return;
+  running = true;
+  enemies = Array.from({ length: 5 }, (_, i) => ({ pos: -i, hp: 40 + wave * 15, maxHp: 40 + wave * 15 }));
+  updateHUD(`Wave ${wave} started!`);
+  const timer = setInterval(() => {
+    enemies.forEach(en => {
+      if (en.hp <= 0) return;
+      en.pos++;
+      if (en.pos >= 0 && en.pos < PATH_LEN && towers[en.pos] > 0) {
+        en.hp -= DMG[towers[en.pos]];
+        if (en.hp <= 0) { gold += 25; score += 100; }
+      } else if (en.pos >= PATH_LEN) {
+        lives--; en.hp = 0;
+      }
+    });
+    draw(); updateHUD();
+    if (lives <= 0) { clearInterval(timer); running = false; updateHUD(`GAME OVER on Wave ${wave}! Final Score: ${score}`); }
+    else if (enemies.every(en => en.hp <= 0)) {
+      clearInterval(timer); running = false; gold += 40;
+      updateHUD(`Wave ${wave} Cleared! +40 Bonus Gold.`); wave++; updateHUD();
+    }
+  }, 450);
+}
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < PATH_LEN; i++) {
+    const x = 30 + i * TILE_W;
+    ctx.strokeStyle = '#475569'; ctx.strokeRect(x, 45, 64, 64);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif'; ctx.fillText(`T${i + 1}`, x + 24, 38);
+    if (towers[i] > 0) {
+      ctx.fillStyle = COLORS[towers[i]]; ctx.fillRect(x + 12, 57, 40, 40);
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px sans-serif'; ctx.fillText(LABELS[towers[i]], x + 26, 83);
+    }
+  }
+  ctx.fillStyle = '#ef4444'; ctx.fillRect(30 + PATH_LEN * TILE_W, 45, 76, 64);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText('BASE', 48 + PATH_LEN * TILE_W, 82);
+  enemies.forEach(en => {
+    if (en.hp > 0 && en.pos >= 0 && en.pos < PATH_LEN) {
+      const ex = 62 + en.pos * TILE_W;
+      ctx.beginPath(); ctx.arc(ex, 132, 13, 0, Math.PI * 2); ctx.fillStyle = '#f43f5e'; ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '11px sans-serif'; ctx.fillText(en.hp, ex - 10, 158);
+    }
+  });
+}
+draw();
+</script>
+</body>
+</html>
